@@ -29,24 +29,29 @@ DocInsight AI is a full-stack web application that allows users to upload multip
 ```bash
 git clone [https://github.com/YourUsername/DocInsight-AI.git](https://github.com/YourUsername/DocInsight-AI.git)
 cd DocInsight-AI
+```
 
 **2. Create a virtual environment**
 ```bash
 python -m venv venv
 source venv/bin/activate  # On Windows use: venv\Scripts\activate
+```
 
 **3. Install dependencies**
 ```bash
 pip install -r requirements.txt
+```
 
 **4. Set up environment variables**
-Create a .env file in the root directory and add your Groq API key:
-```bash
+Create a `.env` file in the root directory and add your Groq API key:
+```text
 GROQ_API_KEY=your_groq_api_key_here
+```
 
 **5. Run the application**
-``bash
+```bash
 streamlit run app.py
+```
 
 ## 📸 Screenshots
 ![DocInsight Web Interface](demo.png)
