@@ -90,6 +90,8 @@ def main():
                 # create conversation chain
                 st.session_state.conversation = get_conversation_chain(vectorstore)
 
+                st.success("✅ Done! You can now chat with the PDFs.")
+
 
 if __name__ == '__main__':
     main()
