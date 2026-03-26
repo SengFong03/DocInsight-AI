@@ -1,49 +1,13 @@
+# app.py
+import os
 import streamlit as st
+import tempfile
 from dotenv import load_dotenv
-from PyPDF2 import PdfReader
-from langchain_text_splitters import CharacterTextSplitter
-from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
-from langchain_community.vectorstores import FAISS
-from langchain_community.embeddings import HuggingFaceBgeEmbeddings
-from langchain_classic.chains import ConversationalRetrievalChain
-from langchain_classic.memory import ConversationBufferMemory
 from htmlTemplates import css, bot_template, user_template
-from langchain_groq import ChatGroq
 
-def get_pdf_text(pdf_docs):
-    text = ""
-    for pdf in pdf_docs:
-        pdf_reader = PdfReader(pdf)
-        for page in pdf_reader.pages:
-            text += page.extract_text()
-    return text
-
-def get_text_chunks(text):
-    text_splitter = CharacterTextSplitter(
-        separator="\n",
-        chunk_size=1000,
-        chunk_overlap=200,
-        length_function=len
-    )
-    chunks = text_splitter.split_text(text)
-    return chunks
-
-def get_vectorstore(text_chunks):
-    # embeddings = GoogleGenerativeAIEmbeddings(model="models/embedding-001")
-    embeddings = HuggingFaceBgeEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2")
-    vectorstore = FAISS.from_texts(texts=text_chunks, embedding=embeddings)
-    return vectorstore
-
-def get_conversation_chain(vectorstore):
-    llm = ChatGroq(model_name="llama-3.1-8b-instant")
-
-    memory = ConversationBufferMemory(memory_key="chat_history", return_messages=True)
-    conversation_chain = ConversationalRetrievalChain.from_llm(
-        llm=llm,
-        retriever=vectorstore.as_retriever(),
-        memory=memory
-    )
-    return conversation_chain
+# 👉 核心秘密在这里：从你刚建的文件里导入函数！
+from data_ingestion import extract_pdf_with_doclings
+from model_chain import get_vectorstore, get_conversation_chain
 
 def handle_userinput(user_question):
     response = st.session_state.conversation({'question': user_question})
@@ -51,12 +15,11 @@ def handle_userinput(user_question):
 
     for i, message in enumerate(st.session_state.chat_history):
         if i % 2 == 0:
-            st.write(user_template.replace(
-                "{{MSG}}", message.content), unsafe_allow_html=True)
+            st.write(user_template.replace("{{MSG}}", message.content), unsafe_allow_html=True)
         else:
-            st.write(bot_template.replace(
-                "{{MSG}}", message.content), unsafe_allow_html=True)
+            st.write(bot_template.replace("{{MSG}}", message.content), unsafe_allow_html=True)
 
+    st.write("Retrieved Context Chunks:", response['source_documents'])
 
 def main():
     load_dotenv()
@@ -69,29 +32,70 @@ def main():
         st.session_state.chat_history = None
     
     st.header("Chat with multiple PDFs :books:")
-    user_question = st.text_input("Ask a question about the PDFs:")
+    user_question = st.text_input("Ask a question about the PDFs:", key="user_input")
     if user_question:
-        handle_userinput(user_question)
+        if "conversation" in st.session_state and st.session_state.conversation is not None:
+            handle_userinput(user_question)
+        else:
+            st.warning("Please upload and process PDFs first to start chatting.")
 
     with st.sidebar:
+        st.subheader("Configuration")
+        chunk_size = st.slider("Chunk Size (characters)", min_value=1000, max_value=10000, value=4000, step=500)
+        chunk_overlap = st.slider("Chunk Overlap (characters)", min_value=0, max_value=5000, value=200, step=100)
+        k_value = st.slider("Number of Retrieved Chunks (k)", min_value=1, max_value=20, value=5)
+
+
         st.subheader("Upload your PDFs")
         pdf_docs = st.file_uploader("Upload PDFs", type=["pdf"], accept_multiple_files=True)
         if st.button("Process"):
-            with st.spinner("Processing PDFs..."):
-                # get pdf text
-                raw_text = get_pdf_text(pdf_docs)
+            if not pdf_docs:
+                st.warning("Please upload at least one PDF file.")
+                return
+            else:
+                with st.spinner("Processing PDFs..."):
+                    # 1. 数据清洗 (调用 data_ingestion.py)
+                    # raw_text = get_pdf_text(pdf_docs)
+                    # text_chunks = get_text_chunks(raw_text)
+                    # # text_chunks = extract_pdf_chunks(pdf_docs[0])
+                    all_documents = []
+                    for pdf in pdf_docs:
+                        with tempfile.NamedTemporaryFile(delete=False) as tmp_file:
+                            tmp_file.write(pdf.read())
+                            tmp_path = tmp_file.name
+                            tmp_file.close()
+                        try:
+                            # elements = extract_pdf_chunks(tmp_path)
+                            # documents = process_elements_for_vectorstore(elements)
+                            documents = extract_pdf_with_doclings(tmp_path, pdf.name, chunk_size, chunk_overlap)
+                            all_documents.extend(documents)
+                        except Exception as e:
+                            st.error(f"Error processing {pdf.name}: {str(e)}")
+                        # finally:
+                        #     if os.path.exists(tmp_path):
+                        #         os.remove(tmp_path)
+                        st.write("TOTAL DOCUMENTS:", len(all_documents))
 
-                # get the text chunks
-                text_chunks = get_text_chunks(raw_text)
+                    # 2. AI 核心处理 (调用 model_chain.py)
+                    if len(all_documents) == 0:
+                        st.error("No documents were processed successfully. Please check your PDFs and try again.")
+                        return
+                    vectorstore = get_vectorstore(all_documents)
+                    st.session_state.conversation = get_conversation_chain(vectorstore, k_value)
 
-                # create vector store
-                vectorstore = get_vectorstore(text_chunks)
+                    st.success("✅ Done! You can now chat with the PDFs.")
+                    st.write("Total chunks:", len(all_documents))
 
-                # create conversation chain
-                st.session_state.conversation = get_conversation_chain(vectorstore)
 
-                st.success("✅ Done! You can now chat with the PDFs.")
-
+        st.markdown("---") # 加个分隔线，区分开
+        if st.button("Clear Chat History"):
+            # 1. 清空聊天记录
+            st.session_state.chat_history = None
+            # 2. 清空对话链状态（强制重新初始化）
+            if "conversation" in st.session_state:
+                del st.session_state.conversation
+            # 3. 立即刷新页面
+            st.rerun()
 
 if __name__ == '__main__':
     main()

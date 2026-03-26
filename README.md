@@ -4,24 +4,23 @@
 DocInsight AI is a full-stack web application that allows users to upload multiple PDF documents and interact with them in real-time. By utilizing a hybrid AI architecture, it ensures high availability, zero-latency inference, and enhanced data privacy.
 
 ## 🌟 Key Features
-* **Semantic PDF Chat:** Ask complex questions and get accurate answers based strictly on the uploaded document context.
-* **Hybrid Architecture for Resilience:** Overcomes regional API limitations and cloud throttling by executing **document vectorization (Embeddings) entirely locally** via HuggingFace, while offloading LLM inference to the ultra-fast Groq LPU.
-* **Data Privacy:** Your PDF text is chunked and embedded locally using FAISS. Only the highly relevant chunks are sent to the LLM, minimizing data exposure.
-* **Conversational Memory:** Maintains chat history context across the session for natural, multi-turn conversations.
+* **High-Fidelity Document Parsing:** Replaced legacy PDF loaders with Docling, enabling accurate Table-to-Markdown conversion and preserving structural integrity for complex layouts.
+* **Source-Aware Retrieval:** Implemented Contextual Metadata Injection to prepend source identifiers to text chunks, ensuring accurate document attribution and eliminating "hallucinations" in multi-document queries.
+* **Dynamic Hyperparameter Tuning:** Features a real-time Streamlit Sidebar for adjusting Top-K, Chunk Size, and Overlap, allowing manual optimization for different document types (Resumes vs. Research Papers).
+* **LPU-Powered Inference:** Leveraged Groq (Llama 3.1) to deliver high-speed conversational responses, ensuring a lag-free user experience even with large-scale document contexts.
 
 ## 🛠️ Tech Stack
-* **Frontend:** Streamlit
+* **Parser:** Docling (IBM’s Document Understanding engine)
 * **Orchestration:** LangChain
 * **LLM:** Groq API (`llama-3.1-8b-instant`) for high-speed generation
-* **Embeddings:** HuggingFace (`all-MiniLM-L6-v2`) for local, offline vectorization
+* **Embeddings:** HuggingFace (`BAAI/bge-large-en-v1.5`) for local, offline vectorization
 * **Vector Database:** FAISS (Facebook AI Similarity Search)
-* **Document Parsing:** PyPDF2
 
 ## 🚀 How It Works
-1. **Document Ingestion:** Extracts text from uploaded PDFs and splits it into manageable, overlapping chunks using LangChain's `CharacterTextSplitter`.
-2. **Local Vectorization:** Converts text chunks into mathematical vectors using a lightweight local HuggingFace model, storing them in a FAISS index.
-3. **Semantic Retrieval:** When a user asks a question, the system queries the FAISS index to retrieve the most semantically relevant text chunks.
-4. **Generation:** The retrieved context and the user's question are passed to the Groq API (Llama 3.1), which generates a precise, context-aware response.
+1. **Structural Ingestion:** Docling analyzes the PDF, converting elements like tables and headers into structured Markdown.
+2. **Metadata Injection:** The filename is injected into each text chunk (e.g., DOCUMENT_SOURCE: resume.pdf), forcing the LLM to perform strict Source Grounding.
+3. **Optimized Retrieval:** User-defined Top-K parameters guide the FAISS index search, retrieving only the most semantically relevant and attributed fragments.
+4. **Fast Generation:** The Groq LPU synthesizes the final answer with sub-second latency, providing real-time analysis.
 
 ## 💻 Installation & Setup
 
